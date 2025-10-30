@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>IoT CTH Dashboard — Dummy</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.3.0/dist/chart.umd.min.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <style>
+    body { background: #0f172a; color: #e6eef8; }
+    .card { background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01)); }
+    .heatcell { width:36px; height:36px; display:inline-block; margin:2px; border-radius:4px }
+    .small { font-size:0.85rem; color:#a8b3c7 }
+    pre { background:#020617; padding:8px; border-radius:6px; overflow:auto }
+  </style>
+</head>
+<body class="p-6">
+  <header class="mb-6">
+    <h1 class="text-2xl font-bold">Generative AI — Cyber Threat Hunting (Demo)</h1>
+    <p class="small">Dummy frontend to visualise model outputs (GAN + Transformer) — interactive sample data.</p>
+  </header>
+
+  <main class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Metrics -->
+    <section class="col-span-1 lg:col-span-3 grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div class="card p-4 rounded-lg shadow">
+        <div class="text-sm small">Accuracy</div>
+        <div class="text-2xl font-bold">94.8%</div>
+        <div class="small">Test set — 441,371 samples</div>
+      </div>
+      <div class="card p-4 rounded-lg shadow">
+        <div class="text-sm small">Precision</div>
+        <div class="text-2xl font-bold">93.5%</div>
+        <div class="small">Macro average</div>
+      </div>
+      <div class="card p-4 rounded-lg shadow">
+        <div class="text-sm small">Recall</div>
+        <div class="text-2xl font-bold">95.1%</div>
+        <div class="small">Macro average</div>
+      </div>
+      <div class="card p-4 rounded-lg shadow">
+        <div class="text-sm small">F1 Score</div>
+        <div class="text-2xl font-bold">94.2%</div>
+        <div class="small">Weighted</div>
+      </div>
+    </section>
+
+    <!-- Charts -->
+    <section class="col-span-1 lg:col-span-2 card p-4 rounded-lg shadow">
+      <h2 class="font-semibold mb-2">Accuracy & Loss</h2>
+      <canvas id="accLossChart" height="160"></canvas>
+    </section>
+
+    <section class="col-span-1 card p-4 rounded-lg shadow">
+      <h2 class="font-semibold mb-2">Attack Distribution</h2>
+      <canvas id="attackBar" height="160"></canvas>
+    </section>
+
+    <!-- Confusion matrix (simple heat cells) -->
+    <section class="col-span-1 lg:col-span-3 card p-4 rounded-lg shadow">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="font-semibold">Confusion Matrix (sample)</h2>
+        <div class="small">Rows = Actual, Columns = Predicted</div>
+      </div>
+      <div id="confusionGrid" class="flex flex-wrap"></div>
+      <div class="mt-3 small">Legend: dark = high count, light = low count</div>
+    </section>
+
+    <!-- Threat table -->
+    <section class="col-span-1 lg:col-span-3 card p-4 rounded-lg shadow">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="font-semibold">Detected Threats (sample)</h2>
+        <button id="simulateBtn" class="px-3 py-1 bg-indigo-600 rounded hover:bg-indigo-500">Simulate new event</button>
+      </div>
+
+      <div style="max-height:260px; overflow:auto">
+        <table class="min-w-full divide-y divide-gray-700">
+          <thead class="small text-left text-gray-300">
+            <tr><th>Device ID</th><th>Timestamp</th><th>Status</th><th>Predicted Attack</th></tr>
+          </thead>
+          <tbody id="threatTable" class="text-sm text-gray-200"></tbody>
+        </table>
+      </div>
+
+      <div class="mt-4 small">Tip: click <em>Simulate new event</em> to add a fake detection row.</div>
+    </section>
+
+    <!-- Short notes -->
+    <section class="col-span-1 lg:col-span-3 card p-4 rounded-lg shadow">
+      <h2 class="font-semibold mb-2">Notes</h2>
+      <ul class="small list-disc ml-5">
+        <li>Everything is dummy data — replace with your real model outputs.</li>
+        <li>GAN output used to augment training in the backend (not shown).</li>
+        <li>Transformer yields predicted labels shown in the table and charts.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    // === Dummy data ===
+    const epochs = Array.from({length:12}, (_,i)=>i+1);
+    const trainAcc = [0.937,0.940,0.942,0.945,0.947,0.948,0.949,0.950,0.951,0.952,0.953,0.945];
+    const testAcc  = [0.940,0.941,0.943,0.944,0.946,0.947,0.948,0.949,0.948,0.949,0.948,0.946];
+    const trainLoss=[0.139,0.130,0.125,0.121,0.118,0.115,0.113,0.112,0.111,0.110,0.109,0.111];
+    const testLoss =[0.123,0.120,0.118,0.116,0.114,0.113,0.112,0.111,0.111,0.110,0.112,0.111];
+
+    // Accuracy / Loss chart
+    const ctx = document.getElementById('accLossChart');
+    new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: epochs,
+        datasets: [
+          { label: 'Train Accuracy', data: trainAcc.map(v=>v*100), tension:0.3, borderWidth:2 },
+          { label: 'Test Accuracy', data: testAcc.map(v=>v*100), tension:0.3, borderWidth:2 },
+          { label: 'Train Loss', data: trainLoss.map(v=>v*100), tension:0.3, borderWidth:2, yAxisID:'y1' },
+          { label: 'Test Loss', data: testLoss.map(v=>v*100), tension:0.3, borderWidth:2, yAxisID:'y1' }
+        ]
+      },
+      options: {
+        responsive:true,
+        interaction:{mode:'index', intersect:false},
+        scales:{
+          y:{ type:'linear', position:'left', title:{display:true,text:'Accuracy (%)'} },
+          y1:{ type:'linear', position:'right', title:{display:true,text:'Loss (scaled)'} , grid:{drawOnChartArea:false}}
+        }
+      }
+    });
+
+    // Attack distribution
+    const attackLabels = ['Normal','DDoS_TCP','DDoS_UDP','SQL_injection','Password','Port_Scanning','XSS'];
+    const attackCounts = [323129,10012,22007,10241,10031,4513,3183];
+    const ctx2 = document.getElementById('attackBar');
+    new Chart(ctx2, { type:'bar', data:{ labels:attackLabels, datasets:[{ label:'Count', data:attackCounts }]}, options:{responsive:true} });
+
+    // Confusion matrix grid (sample values)
+    const matrix = [
+      [323000, 50, 20, 10, 30, 10, 9],
+      [ 20, 9900, 60, 15, 2, 8, 7],
+      [ 10, 30, 21900, 20, 20, 10,17],
+      [ 8, 20, 60, 2300, 20, 7, 6],
+      [ 40, 70, 30, 20, 4500, 10, 1],
+      [ 5, 8, 20, 3, 4, 300, 2],
+      [ 3, 7, 8, 2, 2, 1, 160 ]
+    ];
+    const maxVal = Math.max(...matrix.flat());
+    const grid = document.getElementById('confusionGrid');
+    matrix.forEach((row, rIdx)=>{
+      row.forEach((val,cIdx)=>{
+        const el = document.createElement('div');
+        el.className='heatcell';
+        const intensity = Math.round((val/maxVal)*230);
+        el.style.background = `rgb(${255-intensity}, ${255-intensity}, ${255})`;
+        el.title = `A:${rIdx} P:${cIdx} = ${val}`;
+        grid.appendChild(el);
+      })
+      // newline
+      const br = document.createElement('div'); br.style.flexBasis='100%'; grid.appendChild(br);
+    })
+
+    // Threat table sample
+    const sampleRows = [
+      {id:'device-001', ts:'2025-10-30 12:15', status:'ALERT', attack:'DDoS_TCP'},
+      {id:'device-002', ts:'2025-10-30 12:16', status:'NORMAL', attack:'Normal'},
+      {id:'device-003', ts:'2025-10-30 12:17', status:'ALERT', attack:'SQL_injection'}
+    ];
+    const tableBody = document.getElementById('threatTable');
+    function renderTable(){
+      tableBody.innerHTML = '';
+      sampleRows.forEach(r=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="p-2">${r.id}</td><td class="p-2">${r.ts}</td><td class="p-2">${r.status=='ALERT'?'<span style=\"color:#ffb4b4\">⚠️ Alert</span>':'<span style=\"color:#9be7a6\">✓ Safe</span>'}</td><td class="p-2">${r.attack}</td>`;
+        tableBody.appendChild(tr);
+      })
+    }
+    renderTable();
+
+    // Simulate adding a new row
+    document.getElementById('simulateBtn').addEventListener('click', ()=>{
+      const attacks = ['DDoS_TCP','DDoS_UDP','SQL_injection','Password','Port_Scanning','XSS','Normal'];
+      const pick = attacks[Math.floor(Math.random()*attacks.length)];
+      const id = 'device-'+String(Math.floor(Math.random()*999)).padStart(3,'0');
+      const now = new Date().toISOString().replace('T',' ').slice(0,19);
+      sampleRows.unshift({id:id, ts:now, status: pick==='Normal'?'NORMAL':'ALERT', attack:pick});
+      if(sampleRows.length>12) sampleRows.pop();
+      renderTable();
+    });
+
+  </script>
+</body>
+</html>
